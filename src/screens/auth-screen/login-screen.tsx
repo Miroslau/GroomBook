@@ -136,9 +136,9 @@ const LoginScreen = () => {
           >
             <View style={styles.googleButtonContent}>
               {isLoggingIn ? (
-                <ActivityIndicator size="small" color={DARK_THEME.textOnAccent} />
+                <ActivityIndicator size="small" color={DARK_THEME.textOnButton} />
               ) : (
-                <Ionicons name="logo-google" size={20} color={DARK_THEME.textOnAccent} />
+                <Ionicons name="logo-google" size={20} color={DARK_THEME.textOnButton} />
               )}
               <Text style={styles.googleButtonText}>
                 {isLoggingIn ? 'Выполняется вход...' : 'Войти через Google'}
@@ -254,7 +254,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '700',
     lineHeight: 22,
-    color: DARK_THEME.textOnAccent,
+    color: DARK_THEME.textOnButton,
   },
   disclaimer: {
     fontFamily: 'Source Sans 3',
