@@ -4,7 +4,7 @@ import { Text, StyleSheet, View, Keyboard, StatusBar } from 'react-native';
 import { auth } from '../../utils/firebaseConfig';
 import { signOut } from 'firebase/auth';
 import DateSlider from '../../components/DateSlider/DateSlider';
-import { format, startOfWeek } from 'date-fns';
+import { format, isValid, parseISO, startOfWeek } from 'date-fns';
 import { TimeLine } from '../../components/TimeLine/TimeLine';
 import { TimelineSlot } from '../../types/TimelineSlot';
 import CustomBottomSheetModal, {
@@ -26,8 +26,14 @@ import {
 import { AppointmentFormData } from '../../types/appointmentFormSchema';
 import { TimelineSlotItem } from '../../components/TimeLine/TimelineSlotItem';
 import { DARK_THEME, LAYOUT } from '../../constants/theme';
+import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
+import { MainTabParamList } from '../../types/ParamList';
+import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 
 const HomeScreen = () => {
+  const route = useRoute<RouteProp<MainTabParamList, 'Home'>>();
+  const navigation = useNavigation<BottomTabNavigationProp<MainTabParamList, 'Home'>>();
+
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [activeSlot, setActiveSlot] = useState<TimelineSlot | null>(null);
@@ -82,14 +88,6 @@ const HomeScreen = () => {
     setActiveSlot(null);
   }, []);
 
-  const handleLogOut = useCallback(async () => {
-    try {
-      await signOut(auth);
-    } catch (error) {
-      console.error('Logout error:', error);
-    }
-  }, []);
-
   const handleDateChange = useCallback((date: Date) => {
     setSelectedDate(date);
   }, []);
@@ -104,6 +102,21 @@ const HomeScreen = () => {
     ),
     [dayAppointmentsMap, handleSlotPress]
   );
+
+  useEffect(() => {
+    const paramDate = route.params?.selectedDate;
+    if (!paramDate) {
+      return;
+    }
+
+    const parsedDate = parseISO(paramDate);
+
+    if (isValid(parsedDate)) {
+      setSelectedDate(parsedDate);
+    }
+
+    navigation.setParams({ selectedDate: undefined });
+  }, [navigation, route.params?.selectedDate]);
 
   useEffect(() => {
     if (!user?.uid) return;

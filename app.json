@@ -202,6 +202,11 @@
       ],
       "@react-native-vector-icons/ant-design",
       "@react-native-vector-icons/ionicons"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "25d38e8d-1c01-400c-98da-a99ef529f3e3"
+      }
+    }
   }
 }

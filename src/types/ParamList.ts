@@ -1,7 +1,7 @@
 import { NavigatorScreenParams } from '@react-navigation/native';
 
 export type MainTabParamList = {
-  Home: undefined;
+  Home: { selectedDate?: string } | undefined;
   Calendar: undefined;
   Reminders: undefined;
   Settings: undefined;

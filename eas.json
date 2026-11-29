@@ -1,0 +1,30 @@
+{
+  "cli": {
+    "version": ">= 27.7.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "base": {
+      "node": "24.12.0",
+      "env": { "SENTRY_ENV": "shared" },
+      "android": { "resourceClass": "medium" },
+      "ios": { "resourceClass": "large" }
+    },
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal"
+    },
+    "preview": {
+      "extends": "base",
+      "distribution": "internal",
+      "environment": "preview",
+      "android": { "buildType": "apk" }
+    },
+    "production": {
+      "autoIncrement": true
+    }
+  },
+  "submit": {
+    "production": {}
+  }
+}
