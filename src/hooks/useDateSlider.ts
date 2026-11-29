@@ -1,6 +1,6 @@
 import PagerView, { PagerViewProps } from 'react-native-pager-view';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { addDays, addWeeks, differenceInCalendarWeeks, isSameWeek, startOfWeek } from 'date-fns';
+import { addDays, addWeeks, isSameWeek, startOfWeek } from 'date-fns';
 
 export const WINDOW_OFFSETS = [-2, -1, 0, 1, 2] as const;
 export const CENTER_PAGE_INDEX = 2;
@@ -35,12 +35,17 @@ export const useDateSlider = ({ selectedDate, onDateChange }: UseDateSliderParam
     (event: PageSelectedEvent) => {
       const newPage = event.nativeEvent.position;
 
-      if (isRecenteringRef.current && newPage === CENTER_PAGE_INDEX) {
-        isRecenteringRef.current = false;
+      if (isRecenteringRef.current) {
+        if (newPage === CENTER_PAGE_INDEX) {
+          isRecenteringRef.current = false;
+        }
         return;
       }
 
-      isRecenteringRef.current = false;
+      if (newPage === pagePositionRef.current) {
+        return;
+      }
+
       pagePositionRef.current = newPage;
 
       const weekOffset = newPage - CENTER_PAGE_INDEX;
@@ -57,6 +62,11 @@ export const useDateSlider = ({ selectedDate, onDateChange }: UseDateSliderParam
   const handlePageScrollStateChanged = useCallback((event: PageScrollStateEvent) => {
     const { pageScrollState } = event.nativeEvent;
 
+    if (pageScrollState === 'dragging') {
+      isRecenteringRef.current = false;
+      return;
+    }
+
     if (pageScrollState !== 'idle') {
       return;
     }
@@ -71,20 +81,13 @@ export const useDateSlider = ({ selectedDate, onDateChange }: UseDateSliderParam
   }, []);
 
   useEffect(() => {
-    const diffWeeks = differenceInCalendarWeeks(selectedDate, anchorWeekStart, {
-      weekStartsOn: 1,
-    });
-    const currentOffset = pagePositionRef.current - CENTER_PAGE_INDEX;
+    const displayedWeekStart = addWeeks(
+      anchorWeekStart,
+      pagePositionRef.current - CENTER_PAGE_INDEX
+    );
 
-    if (diffWeeks === currentOffset) {
+    if (isSameWeek(selectedDate, displayedWeekStart, { weekStartsOn: 1 })) {
       return;
-    }
-
-    const targetPage = CENTER_PAGE_INDEX + diffWeeks;
-
-    if (targetPage >= 1 && targetPage <= 3) {
-      pagePositionRef.current = targetPage;
-      pagerRef.current?.setPage(targetPage);
     }
 
     needsRecenterRef.current = pagePositionRef.current !== CENTER_PAGE_INDEX;
