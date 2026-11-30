@@ -11,12 +11,12 @@ import CustomBottomSheetModal, {
 import { AppointmentForm } from '../../components/form/AppointmentForm';
 import { useDispatch } from 'react-redux';
 import { AppDispatch, useAppSelector } from '../../store/store';
-import { UserData } from '../../store/feature/auth/authSlice';
 import {
   createAppointment,
   deleteAppointment,
   subscribeToWeekAppointments,
   unsubscribeFromAppointments,
+  updateAppointment,
 } from '../../store/feature/appointment/appointmentsSlice';
 import {
   selectAppointmentsCountMap,
@@ -75,27 +75,36 @@ const HomeScreen = () => {
   const handleFormSubmit = useCallback(
     async (formData: AppointmentFormData) => {
       if (!user || !activeSlot) return;
-      const { uid } = user as UserData;
       setIsSubmitting(true);
       try {
         Keyboard.dismiss();
-
-        await dispatch(
-          createAppointment({
-            uid,
-            dateStr,
-            slotTime: activeSlot.time,
-            formData,
-          })
-        ).unwrap();
-
+        if (activeAppointment) {
+          await dispatch(
+            updateAppointment({
+              uid: user.uid,
+              appointmentId: activeAppointment.id!,
+              formData,
+            })
+          ).unwrap();
+        } else {
+          await dispatch(
+            createAppointment({
+              uid: user.uid,
+              dateStr,
+              slotTime: activeSlot.time,
+              formData,
+            })
+          ).unwrap();
+        }
         bottomSheetRef.current?.dismiss();
       } catch (error: unknown) {
+        const message = typeof error === 'string' ? error : 'Не удалось сохранить запись.';
+        Alert.alert('Ошибка', message);
       } finally {
         setIsSubmitting(false);
       }
     },
-    [activeSlot, dateStr, dispatch, user]
+    [activeAppointment, activeSlot, dateStr, dispatch, user]
   );
 
   const handleDeleteAppointment = useCallback(
@@ -120,7 +129,7 @@ const HomeScreen = () => {
         setIsDeleting(false);
       }
     },
-    [dispatch, user?.uid]
+    [dispatch, user]
   );
 
   const handleModalDismiss = useCallback(() => {

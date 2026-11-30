@@ -11,6 +11,7 @@ import {
   serverTimestamp,
   setDoc,
   deleteDoc,
+  updateDoc,
 } from 'firebase/firestore';
 import { db } from '../../../utils/firebaseConfig';
 import { AppointmentFormData } from '../../../types/appointmentFormSchema';
@@ -40,6 +41,14 @@ interface UpdateAppointmentPayload {
   formData: AppointmentFormData;
 }
 
+interface UpdatedAppointmentResult {
+  id: string;
+  clientName: string;
+  pet: string;
+  service: string;
+  updatedAt: string;
+}
+
 interface DeleteAppointmentPayload {
   uid: string;
   appointmentId: string;
@@ -59,13 +68,17 @@ const initialState: AppointmentsState = {
 
 let unsubscribeTimeLine: (() => void) | null = null;
 
+const clearActiveSubscription = (): void => {
+  if (unsubscribeTimeLine) {
+    unsubscribeTimeLine();
+    unsubscribeTimeLine = null;
+  }
+};
+
 export const subscribeToWeekAppointments = createAsyncThunk<void, SubscribeWeekPayload>(
   'appointments/subscribeToWeek',
   async ({ weekStartDate, uid }, { dispatch }) => {
-    if (unsubscribeTimeLine) {
-      unsubscribeTimeLine();
-      unsubscribeTimeLine = null;
-    }
+    clearActiveSubscription();
 
     dispatch(appointmentsSlice.actions.setStatus(WeekStatusEnum.LOADING));
 
@@ -83,55 +96,46 @@ export const subscribeToWeekAppointments = createAsyncThunk<void, SubscribeWeekP
       where('date', '<=', endDateStr)
     );
 
-    return new Promise<void>((resolve, reject) => {
-      unsubscribeTimeLine = onSnapshot(
-        q,
-        (snapshot) => {
-          const appointmentsData: FirestoreAppointment[] = snapshot.docs.map((docSnap) => {
-            const data = docSnap.data();
+    unsubscribeTimeLine = onSnapshot(
+      q,
+      (snapshot) => {
+        const appointmentsData: FirestoreAppointment[] = snapshot.docs.map((docSnap) => {
+          const data = docSnap.data();
 
-            const createdAtIso = data.createdAt?.toDate
-              ? data.createdAt.toDate().toISOString()
-              : new Date().toISOString();
+          const createdAtIso = data.createdAt?.toDate
+            ? data.createdAt.toDate().toISOString()
+            : new Date().toISOString();
 
-            const updatedAtIso = data.updatedAt?.toDate
-              ? data.updatedAt.toDate().toISOString()
-              : new Date().toISOString();
+          const updatedAtIso = data.updatedAt?.toDate
+            ? data.updatedAt.toDate().toISOString()
+            : new Date().toISOString();
 
-            return {
-              id: docSnap.id,
-              date: String(data.date ?? ''),
-              slotTime: normalizeSlotTime(data.slotTime, data.slotHour),
-              slotHour: typeof data.slotHour === 'number' ? data.slotHour : undefined,
-              clientName: String(data.clientName ?? ''),
-              pet: String(data.pet ?? ''),
-              service: String(data.service ?? ''),
-              createdAt: createdAtIso,
-              updatedAt: updatedAtIso,
-            };
-          });
+          return {
+            id: docSnap.id,
+            date: String(data.date ?? ''),
+            slotTime: normalizeSlotTime(data.slotTime, data.slotHour),
+            slotHour: typeof data.slotHour === 'number' ? data.slotHour : undefined,
+            clientName: String(data.clientName ?? ''),
+            pet: String(data.pet ?? ''),
+            service: String(data.service ?? ''),
+            createdAt: createdAtIso,
+            updatedAt: updatedAtIso,
+          };
+        });
 
-          dispatch(appointmentsSlice.actions.setWeekAppointments(appointmentsData));
-          resolve();
-        },
-        (error) => {
-          dispatch(appointmentsSlice.actions.setError(error.message));
-          reject(error);
-        }
-      );
-    });
+        dispatch(appointmentsSlice.actions.setWeekAppointments(appointmentsData));
+      },
+      (error) => {
+        console.error('Week appointments subscription error:', error);
+        dispatch(appointmentsSlice.actions.setError(error.message));
+      }
+    );
   }
 );
 
-export const unsubscribeFromAppointments = createAsyncThunk(
-  'appointments/unsubscribe',
-  async () => {
-    if (unsubscribeTimeLine) {
-      unsubscribeTimeLine();
-      unsubscribeTimeLine = null;
-    }
-  }
-);
+export const unsubscribeFromAppointments = createAsyncThunk('appointments/unsubscribe', () => {
+  clearActiveSubscription();
+});
 
 export const createAppointment = createAsyncThunk<FirestoreAppointment, CreateAppointmentPayload>(
   'appointments/create',
@@ -167,6 +171,7 @@ export const createAppointment = createAsyncThunk<FirestoreAppointment, CreateAp
       const nowIso = new Date().toISOString();
 
       return {
+        id: docId,
         ...appointmentData,
         createdAt: nowIso,
         updatedAt: nowIso,
@@ -177,6 +182,36 @@ export const createAppointment = createAsyncThunk<FirestoreAppointment, CreateAp
     }
   }
 );
+
+export const updateAppointment = createAsyncThunk<
+  UpdatedAppointmentResult,
+  UpdateAppointmentPayload,
+  { rejectValue: string }
+>('appointments/update', async ({ uid, appointmentId, formData }, { rejectWithValue }) => {
+  try {
+    const dockRef = doc(db, 'users', uid, 'appointments', appointmentId);
+
+    const updatedFields = {
+      clientName: formData.clientName.trim(),
+      pet: formData.pet.trim(),
+      service: formData.service.trim(),
+    };
+
+    await updateDoc(dockRef, {
+      ...updatedFields,
+      updatedAt: serverTimestamp(),
+    });
+
+    return {
+      id: appointmentId,
+      ...updatedFields,
+      updatedAt: new Date().toISOString(),
+    };
+  } catch (error: unknown) {
+    console.error('Update appointment error:', error);
+    return rejectWithValue(getErrorMessage(error, 'Не удалось обновить запись'));
+  }
+});
 
 export const deleteAppointment = createAsyncThunk<
   string,
@@ -231,6 +266,22 @@ const appointmentsSlice = createSlice({
         state.status = WeekStatusEnum.FAILED;
         // @ts-ignore
         state.error = action.payload ?? action.error.message ?? 'Не удалось создать запись';
+      })
+      .addCase(updateAppointment.fulfilled, (state, action) => {
+        const target = state.weekAppointments.find((item) => item.id === action.payload.id);
+
+        if (target) {
+          target.clientName = action.payload.clientName;
+          target.pet = action.payload.pet;
+          target.service = action.payload.service;
+          target.updatedAt = action.payload.updatedAt;
+        }
+        state.error = null;
+        state.status = WeekStatusEnum.SUCCEEDED;
+      })
+      .addCase(updateAppointment.rejected, (state, action) => {
+        state.status = WeekStatusEnum.FAILED;
+        state.error = action.payload ?? action.error.message ?? 'Не удалось обновить запись';
       })
       .addCase(deleteAppointment.fulfilled, (state, action) => {
         state.weekAppointments = state.weekAppointments.filter(
