@@ -1,73 +1,152 @@
 import { Control, Controller, FieldPath, FieldValues } from 'react-hook-form';
-import { Text, TextInput, TextInputProps, View, StyleSheet } from 'react-native';
+import { Text, TextInputProps, View, StyleSheet } from 'react-native';
 import { BottomSheetTextInput } from '@gorhom/bottom-sheet';
+import { ComponentProps, useCallback, useState } from 'react';
+import { Ionicons } from '@react-native-vector-icons/ionicons';
+import { DARK_THEME } from '../../../constants/theme';
 
-interface FormInputProps<TFieldValues extends FieldValues> extends TextInputProps {
-  control: Control<TFieldValues>;
-  name: FieldPath<TFieldValues>;
+type IoniconName = ComponentProps<typeof Ionicons>['name'];
+
+interface FormInputProps<T extends FieldValues> extends Omit<
+  TextInputProps,
+  'value' | 'onChangeText' | 'onBlur'
+> {
+  control: Control<T>;
+  name: FieldPath<T>;
   label: string;
+  iconName?: IoniconName;
+  required?: boolean;
 }
 
-export const FormInput = <TFieldValues extends FieldValues>({
+export const FormInput = <T extends FieldValues>({
   control,
   name,
   label,
-  style,
-  ...textInputProps
-}: FormInputProps<TFieldValues>) => {
+  iconName,
+  required = false,
+  ...inputProps
+}: FormInputProps<T>) => {
+  const [isFocused, setIsFocused] = useState<boolean>(false);
+
+  const handleFocus = useCallback(() => {
+    setIsFocused(true);
+  }, []);
   return (
     <Controller
       control={control}
       name={name}
-      render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
-        <View style={styles.container}>
-          <Text style={styles.label}>{label}</Text>
-          <BottomSheetTextInput
-            style={[styles.input, error && styles.inputError, style]}
-            onBlur={onBlur}
-            onChangeText={onChange}
-            value={value}
-            placeholderTextColor="#A4A9B5"
-            {...textInputProps}
-          />
-          {error && <Text style={styles.errorText}>{error.message}</Text>}
-        </View>
-      )}
+      render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => {
+        const handleBlur = () => {
+          setIsFocused(false);
+          onBlur();
+        };
+
+        return (
+          <View style={styles.wrapper}>
+            <View style={styles.labelRow}>
+              <Text style={styles.label}>{label}</Text>
+              {required && <Text style={styles.requiredMark}>*</Text>}
+            </View>
+            <View
+              style={[
+                styles.inputContainer,
+                isFocused && styles.inputFocused,
+                Boolean(error) && styles.inputError,
+              ]}
+            >
+              {iconName && (
+                <Ionicons
+                  name={iconName}
+                  size={18}
+                  color={
+                    error
+                      ? DARK_THEME.dangerText
+                      : isFocused
+                        ? DARK_THEME.accentText
+                        : DARK_THEME.textMuted
+                  }
+                  style={styles.icon}
+                />
+              )}
+
+              <BottomSheetTextInput
+                {...inputProps}
+                value={typeof value === 'string' ? value : ''}
+                onChangeText={onChange}
+                onFocus={handleFocus}
+                onBlur={handleBlur}
+                maxLength={inputProps.maxLength ?? 100}
+                placeholderTextColor={DARK_THEME.textMuted}
+                selectionColor={DARK_THEME.accentPrimary}
+                style={styles.input}
+              />
+            </View>
+
+            {Boolean(error?.message) && <Text style={styles.errorText}>{error?.message}</Text>}
+          </View>
+        );
+      }}
     />
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    width: '100%',
-    marginBottom: 16,
+  wrapper: {
+    marginBottom: 14,
+  },
+  labelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    marginBottom: 6,
+    marginLeft: 2,
   },
   label: {
     fontFamily: 'Source Sans 3',
-    fontSize: 14,
+    fontSize: 12,
     fontWeight: '600',
-    color: '#5E6E8C',
-    marginBottom: 6,
+    letterSpacing: 0.3,
+    color: DARK_THEME.textSecondary,
   },
-  input: {
-    width: '100%',
-    height: 48,
-    backgroundColor: '#FFF',
-    borderWidth: 1,
-    borderColor: '#DCD2BE',
-    borderRadius: 8,
+  requiredMark: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: DARK_THEME.accentText,
+  },
+  inputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 48,
     paddingHorizontal: 14,
-    fontSize: 16,
-    color: '#1D2B52',
-    fontFamily: 'Source Sans 3',
+    borderRadius: 12,
+    backgroundColor: DARK_THEME.bgBase,
+    borderWidth: 1,
+    borderColor: DARK_THEME.borderStrong,
+  },
+  inputFocused: {
+    borderColor: DARK_THEME.accentPrimary,
+    backgroundColor: DARK_THEME.bgCard,
   },
   inputError: {
-    borderColor: '#E25C47', // Красный цвет ошибки
+    borderColor: DARK_THEME.dangerText,
+  },
+  icon: {
+    marginRight: 10,
+  },
+  input: {
+    flex: 1,
+    fontFamily: 'Source Sans 3',
+    fontSize: 15,
+    fontWeight: '500',
+    color: DARK_THEME.textPrimary,
+    paddingVertical: 10,
   },
   errorText: {
+    marginTop: 5,
+    marginLeft: 2,
     fontFamily: 'Source Sans 3',
     fontSize: 12,
-    color: '#E25C47',
-    marginTop: 4,
+    fontWeight: '500',
+    color: DARK_THEME.dangerText,
   },
 });

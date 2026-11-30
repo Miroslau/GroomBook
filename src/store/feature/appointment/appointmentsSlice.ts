@@ -10,6 +10,7 @@ import {
   onSnapshot,
   serverTimestamp,
   setDoc,
+  deleteDoc,
 } from 'firebase/firestore';
 import { db } from '../../../utils/firebaseConfig';
 import { AppointmentFormData } from '../../../types/appointmentFormSchema';
@@ -31,6 +32,17 @@ interface CreateAppointmentPayload {
   dateStr: string;
   slotTime: string;
   formData: AppointmentFormData;
+}
+
+interface UpdateAppointmentPayload {
+  uid: string;
+  appointmentId: string;
+  formData: AppointmentFormData;
+}
+
+interface DeleteAppointmentPayload {
+  uid: string;
+  appointmentId: string;
 }
 
 interface AppointmentsState {
@@ -166,6 +178,20 @@ export const createAppointment = createAsyncThunk<FirestoreAppointment, CreateAp
   }
 );
 
+export const deleteAppointment = createAsyncThunk<
+  string,
+  DeleteAppointmentPayload,
+  { rejectValue: string }
+>('appointments/delete', async ({ uid, appointmentId }, { rejectWithValue }) => {
+  try {
+    const dockRef = doc(db, 'users', uid, 'appointments', appointmentId);
+    await deleteDoc(dockRef);
+    return appointmentId;
+  } catch (error: unknown) {
+    return rejectWithValue(getErrorMessage(error, 'Не удалось удалить запись'));
+  }
+});
+
 const appointmentsSlice = createSlice({
   name: 'appointments',
   initialState,
@@ -205,6 +231,13 @@ const appointmentsSlice = createSlice({
         state.status = WeekStatusEnum.FAILED;
         // @ts-ignore
         state.error = action.payload ?? action.error.message ?? 'Не удалось создать запись';
+      })
+      .addCase(deleteAppointment.fulfilled, (state, action) => {
+        state.weekAppointments = state.weekAppointments.filter(
+          (item) => item.id !== action.payload
+        );
+        state.status = WeekStatusEnum.SUCCEEDED;
+        state.error = null;
       })
       .addCase(logoutAction, (state) => {
         state.weekAppointments = [];

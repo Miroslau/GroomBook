@@ -1,8 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Text, StyleSheet, View, Keyboard, StatusBar } from 'react-native';
-import { auth } from '../../utils/firebaseConfig';
-import { signOut } from 'firebase/auth';
+import { Text, StyleSheet, View, Keyboard, StatusBar, Alert } from 'react-native';
 import DateSlider from '../../components/DateSlider/DateSlider';
 import { format, isValid, parseISO, startOfWeek } from 'date-fns';
 import { TimeLine } from '../../components/TimeLine/TimeLine';
@@ -16,6 +14,7 @@ import { AppDispatch, useAppSelector } from '../../store/store';
 import { UserData } from '../../store/feature/auth/authSlice';
 import {
   createAppointment,
+  deleteAppointment,
   subscribeToWeekAppointments,
   unsubscribeFromAppointments,
 } from '../../store/feature/appointment/appointmentsSlice';
@@ -29,6 +28,9 @@ import { DARK_THEME, LAYOUT } from '../../constants/theme';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { MainTabParamList } from '../../types/ParamList';
 import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
+import { FirestoreAppointment } from '../../types/FirestoreAppointment';
+
+type SheetMode = 'form' | 'reschedule';
 
 const HomeScreen = () => {
   const route = useRoute<RouteProp<MainTabParamList, 'Home'>>();
@@ -36,25 +38,37 @@ const HomeScreen = () => {
 
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isDeleting, setIsDeleting] = useState<boolean>(false);
+  const [sheetMode, setSheetMode] = useState<SheetMode>('form');
   const [activeSlot, setActiveSlot] = useState<TimelineSlot | null>(null);
   const bottomSheetRef = useRef<BottomSheetModalRef>(null);
+
+  const dateStr = useMemo(() => format(selectedDate, 'yyyy-MM-dd'), [selectedDate]);
+
+  const { dayAppointmentsMap, bookedTimes } = useAppSelector((state) =>
+    selectTimelineDataForDate(state, dateStr)
+  );
+
+  const activeAppointment = useMemo<FirestoreAppointment | undefined>(
+    () => (activeSlot ? dayAppointmentsMap.get(activeSlot.time) : undefined),
+    [activeSlot, dayAppointmentsMap]
+  );
+
+  const snapPoints = useMemo(() => ['72%', '92%'], []);
 
   const user = useAppSelector((state) => state.auth.user);
   const dispatch = useDispatch<AppDispatch>();
 
-  const dateStr = useMemo(() => format(selectedDate, 'yyyy-MM-dd'), [selectedDate]);
   const weekStartDate = useMemo(
     () => format(startOfWeek(selectedDate, { weekStartsOn: 1 }), 'yyyy-MM-dd'),
     [selectedDate]
   );
 
   const appointmentsCountMap = useAppSelector(selectAppointmentsCountMap);
-  const { dayAppointmentsMap, bookedTimes } = useAppSelector((state) =>
-    selectTimelineDataForDate(state, dateStr)
-  );
 
   const handleSlotPress = useCallback((slot: TimelineSlot) => {
     setActiveSlot(slot);
+    setSheetMode('form');
     bottomSheetRef.current?.present();
   }, []);
 
@@ -84,8 +98,34 @@ const HomeScreen = () => {
     [activeSlot, dateStr, dispatch, user]
   );
 
+  const handleDeleteAppointment = useCallback(
+    async (appointment: FirestoreAppointment) => {
+      if (!user?.uid) return;
+
+      setIsDeleting(true);
+
+      try {
+        await dispatch(
+          deleteAppointment({
+            uid: user.uid,
+            appointmentId: appointment.id!,
+          })
+        ).unwrap();
+
+        bottomSheetRef.current?.dismiss();
+      } catch (error: unknown) {
+        const message = typeof error === 'string' ? error : 'Не удалось удалить запись.';
+        Alert.alert('Ошибка', message);
+      } finally {
+        setIsDeleting(false);
+      }
+    },
+    [dispatch, user?.uid]
+  );
+
   const handleModalDismiss = useCallback(() => {
     setActiveSlot(null);
+    setSheetMode('form');
   }, []);
 
   const handleDateChange = useCallback((date: Date) => {
@@ -154,25 +194,23 @@ const HomeScreen = () => {
       />
       <CustomBottomSheetModal
         ref={bottomSheetRef}
-        snapPoints={['60%', '90%']}
+        snapPoints={snapPoints}
         onDismiss={handleModalDismiss}
       >
-        {activeSlot && (
+        {activeSlot && sheetMode === 'form' && (
           <AppointmentForm
+            key={activeAppointment?.id ?? activeSlot.id}
             time={activeSlot.time}
             dateStr={dateStr}
+            appointment={activeAppointment}
             isLoading={isSubmitting}
+            isDeleting={isDeleting}
             onSubmit={handleFormSubmit}
+            onDelete={handleDeleteAppointment}
+            onStartReschedule={() => {}}
           />
         )}
       </CustomBottomSheetModal>
-      {/*<PressableButton
-        accessibilityLabel="Выйти из аккаунта"
-        style={styles.logoutButton}
-        onPress={handleLogOut}
-      >
-        <Text style={styles.logoutText}>Log Out</Text>
-      </PressableButton>*/}
     </SafeAreaView>
   );
 };

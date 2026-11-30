@@ -5,6 +5,7 @@ import {
   BottomSheetModal,
 } from '@gorhom/bottom-sheet';
 import { View, StyleSheet } from 'react-native';
+import { DARK_THEME } from '../../constants/theme';
 export type BottomSheetModalRef = BottomSheetModal;
 
 interface CustomBottomSheetModalProps {
@@ -33,19 +34,17 @@ const CustomBottomSheetModal = forwardRef<BottomSheetModalRef, CustomBottomSheet
     return (
       <BottomSheetModal
         ref={ref}
-        index={0}
-        snapPoints={resolvedSnapPoints}
-        enableDynamicSizing={false}
-        backdropComponent={renderBackdrop}
+        snapPoints={customSnapPoints}
         onDismiss={onDismiss}
-        backgroundStyle={styles.modalBackground}
-        handleIndicatorStyle={styles.handleIndicator}
-        enablePanDownToClose={true}
-        keyboardBehavior="extend"
-        keyboardBlurBehavior="none"
+        enablePanDownToClose
+        keyboardBehavior="interactive"
+        keyboardBlurBehavior="restore"
         android_keyboardInputMode="adjustResize"
+        backgroundStyle={styles.sheetBackground}
+        handleIndicatorStyle={styles.handleIndicator}
+        backdropComponent={renderBackdrop}
       >
-        <View style={styles.contentContainer}>{children}</View>
+        {children}
       </BottomSheetModal>
     );
   }
@@ -61,13 +60,22 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
   },
-  handleIndicator: {
-    backgroundColor: '#DCD2BE',
-    width: 40,
-  },
   contentContainer: {
     flex: 1,
     paddingHorizontal: 20,
     paddingBottom: 20,
+  },
+  sheetBackground: {
+    backgroundColor: DARK_THEME.bgSurface,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    borderWidth: 1,
+    borderBottomWidth: 0,
+    borderColor: DARK_THEME.borderStrong,
+  },
+  handleIndicator: {
+    backgroundColor: DARK_THEME.borderStrong,
+    width: 44,
+    height: 4,
   },
 });
