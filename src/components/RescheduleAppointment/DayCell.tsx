@@ -10,17 +10,28 @@ interface DayCellProps {
   isSelected: boolean;
   isTodayDay: boolean;
   isWeekend: boolean;
+  isDisabled?: boolean;
   onSelect: (dateStr: string) => void;
 }
 export const DayCell: FC<DayCellProps> = memo(
-  ({ dateStr, dayNumber, isCurrentMonth, isSelected, isTodayDay, isWeekend, onSelect }) => {
+  ({
+    dateStr,
+    dayNumber,
+    isCurrentMonth,
+    isSelected,
+    isTodayDay,
+    isWeekend,
+    onSelect,
+    isDisabled,
+  }) => {
     const handlePress = useCallback(() => {
       onSelect(dateStr);
     }, [dateStr, onSelect]);
     return (
       <PressableButton
         onPress={handlePress}
-        accessibilityLabel={`Выбрать дату ${dateStr}`}
+        disabled={isDisabled}
+        accessibilityLabel={`Выбрать дату ${dateStr}${isDisabled ? ', недоступна' : ''}`}
         style={styles.cell}
         activeScale={0.92}
       >
@@ -29,14 +40,14 @@ export const DayCell: FC<DayCellProps> = memo(
             styles.tile,
             isTodayDay && !isSelected && styles.todayTile,
             isSelected && styles.selectedTile,
-            !isCurrentMonth && styles.outsideTile,
+            (!isCurrentMonth || isDisabled) && styles.outsideTile,
           ]}
         >
           <Text
             style={[
               styles.text,
-              isWeekend && isCurrentMonth && !isSelected && styles.weekendText,
-              !isCurrentMonth && styles.outsideText,
+              isWeekend && isCurrentMonth && !isSelected && !isDisabled && styles.weekendText,
+              (!isCurrentMonth || isDisabled) && styles.outsideText,
               isSelected && styles.selectedText,
             ]}
           >

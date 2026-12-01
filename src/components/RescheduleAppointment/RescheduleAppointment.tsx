@@ -20,7 +20,13 @@ import { ru } from 'date-fns/locale';
 import { DayCell } from './DayCell';
 import { useBookedTimesForDate } from '../../hooks/useBookedTimesForDate';
 import { TimeSlotChip } from './TimeSlotChip';
-import { formatMinutesToTime } from '../../utils/timeUtils';
+import {
+  formatMinutesToTime,
+  getTodayDateStr,
+  isPastDate,
+  isPastSlot,
+} from '../../utils/timeUtils';
+import { useCurrentTime } from '../../hooks/useCurrentTime';
 
 interface RescheduleAppointmentProps {
   uid: string;
@@ -47,12 +53,21 @@ export const RescheduleAppointment: FC<RescheduleAppointmentProps> = ({
   onCancel,
   onConfirm,
 }) => {
-  const [selectedDateStr, setSelectedDateStr] = useState<string>(appointment.date);
+  const now = useCurrentTime();
+
+  const [selectedDateStr, setSelectedDateStr] = useState<string>(() =>
+    isPastDate(appointment.date) ? getTodayDateStr() : appointment.date
+  );
+  const [viewMonth, setViewMonth] = useState<Date>(() =>
+    startOfMonth(parseISO(isPastDate(appointment.date) ? getTodayDateStr() : appointment.date))
+  );
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
-  const [viewMonth, setViewMonth] = useState<Date>(() => startOfMonth(parseISO(appointment.date)));
   const monthLabel = useMemo(() => format(viewMonth, 'LLLL yyyy', { locale: ru }), [viewMonth]);
 
   const { bookedTimes, isLoading: isLoadingSlots } = useBookedTimesForDate(uid, selectedDateStr);
+
+  const currentMonthStart = useMemo(() => startOfMonth(now), [now]);
+  const canGoPrevMonth = viewMonth.getTime() > currentMonthStart.getTime();
 
   const calendarWeeks = useMemo(() => {
     const gridStart = startOfWeek(startOfMonth(viewMonth), { weekStartsOn: 1 });
@@ -92,8 +107,11 @@ export const RescheduleAppointment: FC<RescheduleAppointmentProps> = ({
   }, [endHour, startHour, stepMinutes]);
 
   const handlePrevMonth = useCallback(() => {
+    if (!canGoPrevMonth) {
+      return;
+    }
     setViewMonth((prev) => subMonths(prev, 1));
-  }, []);
+  }, [canGoPrevMonth]);
 
   const handleNextMonth = useCallback(() => {
     setViewMonth((prev) => addMonths(prev, 1));
@@ -116,7 +134,10 @@ export const RescheduleAppointment: FC<RescheduleAppointmentProps> = ({
     onConfirm(selectedDateStr, selectedTime);
   }, [isSubmitting, onConfirm, selectedDateStr, selectedTime]);
 
-  const canConfirm = Boolean(selectedTime) && !isSubmitting;
+  const isSelectedTimeExpired = Boolean(
+    selectedTime && isPastSlot(selectedDateStr, selectedTime, now)
+  );
+  const canConfirm = Boolean(selectedTime) && !isSelectedTimeExpired && !isSubmitting;
 
   return (
     <BottomSheetScrollView
@@ -146,11 +167,16 @@ export const RescheduleAppointment: FC<RescheduleAppointmentProps> = ({
           <View style={styles.monthNav}>
             <PressableButton
               onPress={handlePrevMonth}
+              disabled={!canGoPrevMonth}
               accessibilityLabel="Предыдущий месяц"
-              style={styles.monthNavBtn}
+              style={[styles.monthNavBtn, !canGoPrevMonth && styles.monthNavBtnDisabled]}
               activeScale={0.92}
             >
-              <Ionicons name="chevron-back" size={18} color={DARK_THEME.textPrimary} />
+              <Ionicons
+                name="chevron-back"
+                size={18}
+                color={canGoPrevMonth ? DARK_THEME.textPrimary : DARK_THEME.textMuted}
+              />
             </PressableButton>
             <PressableButton
               onPress={handleNextMonth}
@@ -180,6 +206,7 @@ export const RescheduleAppointment: FC<RescheduleAppointmentProps> = ({
                 isSelected={cell.dateStr === selectedDateStr}
                 isTodayDay={cell.isTodayDay}
                 isWeekend={cell.isWeekend}
+                isDisabled={isPastDate(cell.dateStr, now)}
                 onSelect={handleSelectDate}
               />
             ))}
@@ -203,7 +230,8 @@ export const RescheduleAppointment: FC<RescheduleAppointmentProps> = ({
                 time={time}
                 isBooked={isBooked}
                 isOriginal={isOriginal}
-                isSelected={selectedTime === time}
+                isPast={isPastSlot(selectedDateStr, time, now)}
+                isSelected={selectedTime === time && !isSelectedTimeExpired}
                 onSelect={handleSelectTime}
               />
             );
@@ -401,5 +429,8 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
     color: DARK_THEME.textOnAccent,
+  },
+  monthNavBtnDisabled: {
+    opacity: 0.35,
   },
 });

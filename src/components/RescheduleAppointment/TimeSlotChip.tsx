@@ -8,12 +8,13 @@ interface TimeSlotChipProps {
   isBooked: boolean;
   isOriginal: boolean;
   isSelected: boolean;
+  isPast?: boolean;
   onSelect: (time: string) => void;
 }
 
 export const TimeSlotChip: React.FC<TimeSlotChipProps> = memo(
-  ({ time, isBooked, isOriginal, isSelected, onSelect }) => {
-    const isDisabled = isBooked || isOriginal;
+  ({ time, isBooked, isOriginal, isSelected, onSelect, isPast }) => {
+    const isDisabled = isBooked || isOriginal || Boolean(isPast);
 
     const handlePress = useCallback(() => {
       onSelect(time);
@@ -24,12 +25,21 @@ export const TimeSlotChip: React.FC<TimeSlotChipProps> = memo(
         onPress={handlePress}
         disabled={isDisabled}
         activeScale={0.95}
-        accessibilityLabel={`Время ${time}${isOriginal ? ', текущая запись' : isBooked ? ', занято' : ', свободно'}`}
+        accessibilityLabel={`Время ${time}${
+          isOriginal
+            ? ', текущая запись'
+            : isBooked
+              ? ', занято'
+              : isPast
+                ? ', время прошло'
+                : ', свободно'
+        }`}
         style={[
           styles.chip,
           isSelected && styles.chipSelected,
           isOriginal && styles.chipOriginal,
           isBooked && !isOriginal && styles.chipBooked,
+          isPast && !isBooked && !isOriginal && styles.chipPast,
         ]}
       >
         <Text
@@ -38,6 +48,7 @@ export const TimeSlotChip: React.FC<TimeSlotChipProps> = memo(
             isSelected && styles.chipTextSelected,
             isOriginal && styles.chipTextOriginal,
             isBooked && !isOriginal && styles.chipTextBooked,
+            isPast && !isBooked && !isOriginal && styles.chipTextPast,
           ]}
         >
           {time}
@@ -90,5 +101,13 @@ const styles = StyleSheet.create({
   chipTextBooked: {
     color: DARK_THEME.textMuted,
     textDecorationLine: 'line-through',
+  },
+  chipPast: {
+    backgroundColor: DARK_THEME.bgBase,
+    borderColor: DARK_THEME.borderSubtle,
+    opacity: 0.3,
+  },
+  chipTextPast: {
+    color: DARK_THEME.textMuted,
   },
 });
