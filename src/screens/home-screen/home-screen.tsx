@@ -14,6 +14,7 @@ import { AppDispatch, useAppSelector } from '../../store/store';
 import {
   createAppointment,
   deleteAppointment,
+  moveAppointment,
   subscribeToWeekAppointments,
   unsubscribeFromAppointments,
   updateAppointment,
@@ -29,6 +30,7 @@ import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { MainTabParamList } from '../../types/ParamList';
 import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { FirestoreAppointment } from '../../types/FirestoreAppointment';
+import { RescheduleAppointment } from '../../components/RescheduleAppointment/RescheduleAppointment';
 
 type SheetMode = 'form' | 'reschedule';
 
@@ -41,6 +43,7 @@ const HomeScreen = () => {
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
   const [sheetMode, setSheetMode] = useState<SheetMode>('form');
   const [activeSlot, setActiveSlot] = useState<TimelineSlot | null>(null);
+  const [rescheduleError, setRescheduleError] = useState<string | null>(null);
   const bottomSheetRef = useRef<BottomSheetModalRef>(null);
 
   const dateStr = useMemo(() => format(selectedDate, 'yyyy-MM-dd'), [selectedDate]);
@@ -56,7 +59,7 @@ const HomeScreen = () => {
 
   const snapPoints = useMemo(() => ['72%', '92%'], []);
 
-  const user = useAppSelector((state) => state.auth.user);
+  const uid = useAppSelector((state) => state.auth.user?.uid);
   const dispatch = useDispatch<AppDispatch>();
 
   const weekStartDate = useMemo(
@@ -69,27 +72,28 @@ const HomeScreen = () => {
   const handleSlotPress = useCallback((slot: TimelineSlot) => {
     setActiveSlot(slot);
     setSheetMode('form');
+    setRescheduleError(null);
     bottomSheetRef.current?.present();
   }, []);
 
   const handleFormSubmit = useCallback(
     async (formData: AppointmentFormData) => {
-      if (!user || !activeSlot) return;
+      if (!uid || !activeSlot) return;
       setIsSubmitting(true);
       try {
         Keyboard.dismiss();
         if (activeAppointment) {
           await dispatch(
             updateAppointment({
-              uid: user.uid,
-              appointmentId: activeAppointment.id!,
+              uid: uid,
+              appointmentId: activeAppointment.id,
               formData,
             })
           ).unwrap();
         } else {
           await dispatch(
             createAppointment({
-              uid: user.uid,
+              uid: uid,
               dateStr,
               slotTime: activeSlot.time,
               formData,
@@ -104,19 +108,19 @@ const HomeScreen = () => {
         setIsSubmitting(false);
       }
     },
-    [activeAppointment, activeSlot, dateStr, dispatch, user]
+    [activeAppointment, activeSlot, dateStr, dispatch, uid]
   );
 
   const handleDeleteAppointment = useCallback(
     async (appointment: FirestoreAppointment) => {
-      if (!user?.uid) return;
+      if (!uid) return;
 
       setIsDeleting(true);
 
       try {
         await dispatch(
           deleteAppointment({
-            uid: user.uid,
+            uid: uid,
             appointmentId: appointment.id!,
           })
         ).unwrap();
@@ -129,17 +133,63 @@ const HomeScreen = () => {
         setIsDeleting(false);
       }
     },
-    [dispatch, user]
+    [dispatch, uid]
   );
 
   const handleModalDismiss = useCallback(() => {
     setActiveSlot(null);
     setSheetMode('form');
+    setRescheduleError(null);
   }, []);
 
   const handleDateChange = useCallback((date: Date) => {
     setSelectedDate(date);
   }, []);
+
+  const handleStartReschedule = useCallback(() => {
+    Keyboard.dismiss();
+    setRescheduleError(null);
+    setSheetMode('reschedule');
+  }, []);
+
+  const handleCancelReschedule = useCallback(() => {
+    setRescheduleError(null);
+    setSheetMode('form');
+  }, []);
+
+  const handleConfirmReschedule = useCallback(
+    async (newDateStr: string, newSlotTime: string) => {
+      if (!uid || !activeAppointment) return;
+
+      setIsSubmitting(true);
+      setRescheduleError(null);
+      try {
+        await dispatch(
+          moveAppointment({
+            uid: uid,
+            appointment: activeAppointment,
+            newDateStr,
+            newSlotTime,
+            currentWeekStartDate: weekStartDate,
+          })
+        ).unwrap();
+
+        bottomSheetRef.current?.dismiss();
+
+        if (newDateStr !== dateStr) {
+          const nextDate = parseISO(newDateStr);
+          if (isValid(nextDate)) {
+            setSelectedDate(nextDate);
+          }
+        }
+      } catch (error: unknown) {
+        setRescheduleError(typeof error === 'string' ? error : 'Не удалось перенести запись.');
+      } finally {
+        setIsSubmitting(false);
+      }
+    },
+    [activeAppointment, dateStr, dispatch, uid, weekStartDate]
+  );
 
   const renderSlotContent = useCallback(
     (slot: TimelineSlot) => (
@@ -168,14 +218,14 @@ const HomeScreen = () => {
   }, [navigation, route.params?.selectedDate]);
 
   useEffect(() => {
-    if (!user?.uid) return;
+    if (!uid) return;
 
-    dispatch(subscribeToWeekAppointments({ weekStartDate, uid: user.uid }));
+    dispatch(subscribeToWeekAppointments({ weekStartDate, uid: uid }));
 
     return () => {
       dispatch(unsubscribeFromAppointments());
     };
-  }, [dispatch, weekStartDate, user?.uid]);
+  }, [dispatch, weekStartDate, uid]);
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
@@ -216,7 +266,20 @@ const HomeScreen = () => {
             isDeleting={isDeleting}
             onSubmit={handleFormSubmit}
             onDelete={handleDeleteAppointment}
-            onStartReschedule={() => {}}
+            onStartReschedule={handleStartReschedule}
+          />
+        )}
+        {activeAppointment && uid && sheetMode === 'reschedule' && (
+          <RescheduleAppointment
+            uid={uid}
+            appointment={activeAppointment}
+            startHour={9}
+            endHour={19}
+            stepMinutes={30}
+            isSubmitting={isSubmitting}
+            errorMessage={rescheduleError}
+            onCancel={handleCancelReschedule}
+            onConfirm={handleConfirmReschedule}
           />
         )}
       </CustomBottomSheetModal>

@@ -1,5 +1,5 @@
 export interface FirestoreAppointment {
-  id?: string;
+  id: string;
   date: string;
   slotTime: string;
   slotHour?: number;

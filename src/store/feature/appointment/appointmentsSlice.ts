@@ -1,7 +1,7 @@
 import { FirestoreAppointment } from '../../../types/FirestoreAppointment';
 import { WeekStatusEnum } from '../../../enums/weekStatus';
 import { createAsyncThunk, createSlice, PayloadAction } from '@reduxjs/toolkit';
-import { endOfWeek, format, parseISO, startOfWeek } from 'date-fns';
+import { endOfWeek, format, isSameWeek, isValid, parseISO, startOfWeek } from 'date-fns';
 import {
   doc,
   collection,
@@ -12,6 +12,9 @@ import {
   setDoc,
   deleteDoc,
   updateDoc,
+  getDoc,
+  writeBatch,
+  Timestamp,
 } from 'firebase/firestore';
 import { db } from '../../../utils/firebaseConfig';
 import { AppointmentFormData } from '../../../types/appointmentFormSchema';
@@ -52,6 +55,14 @@ interface UpdatedAppointmentResult {
 interface DeleteAppointmentPayload {
   uid: string;
   appointmentId: string;
+}
+
+interface MoveAppointmentPayload {
+  uid: string;
+  appointment: FirestoreAppointment;
+  newDateStr: string;
+  newSlotTime: string;
+  currentWeekStartDate: string;
 }
 
 interface AppointmentsState {
@@ -227,6 +238,90 @@ export const deleteAppointment = createAsyncThunk<
   }
 });
 
+export const moveAppointment = createAsyncThunk<
+  { oldId: string; movedAppointment: FirestoreAppointment; belongsToCurrentWeek: boolean },
+  MoveAppointmentPayload,
+  { state: RootState; rejectValue: string }
+>(
+  'appointments/move',
+  async (
+    { uid, appointment, newDateStr, newSlotTime, currentWeekStartDate },
+    { getState, rejectWithValue }
+  ) => {
+    try {
+      if (appointment.date === newDateStr && appointment.slotTime === newSlotTime) {
+        return rejectWithValue('Выберите другую дату или время для переноса.');
+      }
+
+      const state = getState();
+      const isOccupiedLocally = state.appointments.weekAppointments.some(
+        (item) => item.date === newDateStr && item.slotTime === newSlotTime
+      );
+
+      if (isOccupiedLocally) {
+        return rejectWithValue('Этот слот уже занят.');
+      }
+
+      const newDocId = buildAppointmentDocId(newDateStr, newSlotTime);
+      const newDocRef = doc(db, 'users', uid, 'appointments', newDocId);
+
+      try {
+        const targetSnap = await getDoc(newDocRef);
+        if (targetSnap.exists()) {
+          return rejectWithValue('Этот слот уже занят.');
+        }
+      } catch {
+        // Если устройство офлайн и документа нет в кэше — продолжаем через writeBatch
+      }
+
+      const oldDocRef = doc(db, 'users', uid, 'appointments', appointment.id);
+      const parsedCreatedAt = parseISO(appointment.createdAt);
+      const preservedCreatedAt = isValid(parsedCreatedAt)
+        ? Timestamp.fromDate(parsedCreatedAt)
+        : serverTimestamp();
+
+      const batch = writeBatch(db);
+      batch.delete(oldDocRef);
+      batch.set(newDocRef, {
+        date: newDateStr,
+        slotTime: newSlotTime,
+        clientName: appointment.clientName.trim(),
+        pet: appointment.pet.trim(),
+        service: appointment.service.trim(),
+        createdAt: preservedCreatedAt,
+        updatedAt: serverTimestamp(),
+      });
+
+      await batch.commit();
+
+      const nowIso = new Date().toISOString();
+      const belongsToCurrentWeek = isSameWeek(
+        parseISO(newDateStr),
+        parseISO(currentWeekStartDate),
+        { weekStartsOn: 1 }
+      );
+
+      return {
+        oldId: appointment.id,
+        belongsToCurrentWeek,
+        movedAppointment: {
+          id: newDocId,
+          date: newDateStr,
+          slotTime: newSlotTime,
+          clientName: appointment.clientName.trim(),
+          pet: appointment.pet.trim(),
+          service: appointment.service.trim(),
+          createdAt: appointment.createdAt || nowIso,
+          updatedAt: nowIso,
+        },
+      };
+    } catch (error: unknown) {
+      console.error('Move appointment error:', error);
+      return rejectWithValue(getErrorMessage(error, 'Не удалось перенести запись'));
+    }
+  }
+);
+
 const appointmentsSlice = createSlice({
   name: 'appointments',
   initialState,
@@ -293,6 +388,17 @@ const appointmentsSlice = createSlice({
       .addCase(logoutAction, (state) => {
         state.weekAppointments = [];
         state.status = WeekStatusEnum.IDLE;
+        state.error = null;
+      })
+      .addCase(moveAppointment.fulfilled, (state, action) => {
+        const { oldId, movedAppointment, belongsToCurrentWeek } = action.payload;
+        state.weekAppointments = state.weekAppointments.filter(
+          (item) => item.id !== oldId && item.id !== movedAppointment.id
+        );
+        if (belongsToCurrentWeek) {
+          state.weekAppointments.push(movedAppointment);
+        }
+        state.status = WeekStatusEnum.SUCCEEDED;
         state.error = null;
       });
   },
