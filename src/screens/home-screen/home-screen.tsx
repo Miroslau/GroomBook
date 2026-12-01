@@ -31,6 +31,8 @@ import { MainTabParamList } from '../../types/ParamList';
 import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { FirestoreAppointment } from '../../types/FirestoreAppointment';
 import { RescheduleAppointment } from '../../components/RescheduleAppointment/RescheduleAppointment';
+import { isPastSlot } from '../../utils/timeUtils';
+import { useCurrentTime } from '../../hooks/useCurrentTime';
 
 type SheetMode = 'form' | 'reschedule';
 
@@ -62,6 +64,8 @@ const HomeScreen = () => {
   const uid = useAppSelector((state) => state.auth.user?.uid);
   const dispatch = useDispatch<AppDispatch>();
 
+  const now = useCurrentTime();
+
   const weekStartDate = useMemo(
     () => format(startOfWeek(selectedDate, { weekStartsOn: 1 }), 'yyyy-MM-dd'),
     [selectedDate]
@@ -70,6 +74,12 @@ const HomeScreen = () => {
   const appointmentsCountMap = useAppSelector(selectAppointmentsCountMap);
 
   const handleSlotPress = useCallback((slot: TimelineSlot) => {
+    const existingAppointment = dayAppointmentsMap.get(slot.time);
+
+    if (!existingAppointment && isPastSlot(dateStr, slot.time, now)) {
+      return;
+    }
+
     setActiveSlot(slot);
     setSheetMode('form');
     setRescheduleError(null);
@@ -196,10 +206,11 @@ const HomeScreen = () => {
       <TimelineSlotItem
         slot={slot}
         appointment={dayAppointmentsMap.get(slot.time)}
+        isPast={isPastSlot(dateStr, slot.time, now)}
         onPress={handleSlotPress}
       />
     ),
-    [dayAppointmentsMap, handleSlotPress]
+    [dateStr, dayAppointmentsMap, handleSlotPress, now]
   );
 
   useEffect(() => {

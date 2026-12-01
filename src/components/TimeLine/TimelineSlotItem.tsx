@@ -10,13 +10,28 @@ interface TimelineSlotItemProps {
   slot: TimelineSlot;
   appointment?: FirestoreAppointment;
   onPress: (slot: TimelineSlot) => void;
+  isPast?: boolean;
 }
 
 export const TimelineSlotItem: FC<TimelineSlotItemProps> = memo(
-  ({ slot, appointment, onPress }) => {
+  ({ slot, appointment, onPress, isPast = false }) => {
+    const isPastEmpty = isPast && slot.isAvailable;
     const handlePress = useCallback(() => {
       onPress(slot);
     }, [onPress, slot]);
+
+    if (isPastEmpty) {
+      return (
+        <View
+          style={styles.slotPressable}
+          accessibilityLabel={`Слот на ${slot.time}. Время прошло`}
+        >
+          <View style={styles.emptySlotContainer}>
+            <Text style={styles.pastEmptyText}>Время прошло</Text>
+          </View>
+        </View>
+      );
+    }
 
     return (
       <PressableButton
@@ -31,11 +46,13 @@ export const TimelineSlotItem: FC<TimelineSlotItemProps> = memo(
           </View>
         ) : (
           appointment && (
-            <GroomingCard
-              clientName={appointment.clientName}
-              pet={appointment.pet}
-              service={appointment.service}
-            />
+            <View style={isPast ? styles.pastCardWrapper : undefined}>
+              <GroomingCard
+                clientName={appointment.clientName}
+                pet={appointment.pet}
+                service={appointment.service}
+              />
+            </View>
           )
         )}
       </PressableButton>
@@ -64,5 +81,26 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     lineHeight: 18,
     color: DARK_THEME.textMuted,
+  },
+  pastEmptySlot: {
+    flex: 1,
+    minHeight: 56,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: DARK_THEME.borderSubtle,
+    backgroundColor: 'rgba(15, 21, 33, 0.35)',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    opacity: 0.5,
+  },
+  pastEmptyText: {
+    fontFamily: 'Source Sans 3',
+    fontSize: 13,
+    fontWeight: '500',
+    color: DARK_THEME.textMuted,
+  },
+  pastCardWrapper: {
+    opacity: 0.72,
   },
 });
