@@ -12,6 +12,11 @@ import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 WebBrowser.maybeCompleteAuthSession();
 SplashScreen.preventAutoHideAsync();
 
+SplashScreen.setOptions({
+  duration: 400,
+  fade: true,
+});
+
 function AppContent() {
   const [fontsLoaded, fontsError] = useFonts({});
 
@@ -19,7 +24,7 @@ function AppContent() {
 
   useEffect(() => {
     if ((fontsLoaded || fontsError) && !isAuthInitializing) {
-      SplashScreen.hideAsync();
+      SplashScreen.hide();
     }
   }, [fontsLoaded, fontsError, isAuthInitializing]);
 

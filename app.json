@@ -2,7 +2,7 @@
   "expo": {
     "name": "Groom Book",
     "slug": "grooming-app",
-    "version": "1.0.0",
+    "version": "0.1.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -192,7 +192,14 @@
           }
         }
       ],
-      "expo-splash-screen",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#102756",
+          "image": "./assets/splash-screen_icon.png",
+          "resizeMode": "contain"
+        }
+      ],
       "expo-web-browser",
       [
         "@react-native-google-signin/google-signin",
