@@ -2,7 +2,7 @@
   "expo": {
     "name": "Groom Book",
     "slug": "grooming-app",
-    "version": "0.1.2",
+    "version": "0.1.4",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",

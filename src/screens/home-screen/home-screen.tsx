@@ -73,18 +73,21 @@ const HomeScreen = () => {
 
   const appointmentsCountMap = useAppSelector(selectAppointmentsCountMap);
 
-  const handleSlotPress = useCallback((slot: TimelineSlot) => {
-    const existingAppointment = dayAppointmentsMap.get(slot.time);
+  const handleSlotPress = useCallback(
+    (slot: TimelineSlot) => {
+      const existingAppointment = dayAppointmentsMap.get(slot.time);
 
-    if (!existingAppointment && isPastSlot(dateStr, slot.time, now)) {
-      return;
-    }
+      if (!existingAppointment && isPastSlot(dateStr, slot.time, now)) {
+        return;
+      }
 
-    setActiveSlot(slot);
-    setSheetMode('form');
-    setRescheduleError(null);
-    bottomSheetRef.current?.present();
-  }, []);
+      setActiveSlot(slot);
+      setSheetMode('form');
+      setRescheduleError(null);
+      bottomSheetRef.current?.present();
+    },
+    [dateStr, dayAppointmentsMap, now]
+  );
 
   const handleFormSubmit = useCallback(
     async (formData: AppointmentFormData) => {
